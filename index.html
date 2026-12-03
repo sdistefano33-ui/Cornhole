@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cornhole Scoreboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: backyard scoreboard — loud, quick, thumb-friendly.
+   IDEA: two painted cornhole boards facing each other.
+   PICTURE: the two team panels, each with a plywood meter that fills toward 21.
+   COLOUR and TYPE: plywood ground, flat team-colour fields; Anton numerals, Barlow text.
+   LAYOUT: panels side by side even on a phone, controls under them, collapsible logs below. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ecdcc0,#17120d);--card:light-dark(#fff8ec,#241c15);--ink:light-dark(#1d1711,#f4ead9);
+  --mute:light-dark(#6b5a44,#b9a78e);--line:light-dark(#d6c19c,#3a2e23);--wood:light-dark(#e2bd83,#c9a26a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:980px;margin:0 auto;padding:16px max(4vw,12px) 48px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+h1{font:400 clamp(30px,6vw,44px)/1.05 Anton,Impact,sans-serif;margin:0;letter-spacing:.5px}
+.pill{font-size:13px;font-weight:600;padding:6px 12px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--mute);display:flex;align-items:center;gap:7px}
+.pill i{width:8px;height:8px;border-radius:50%;background:#9a8a72}
+.pill.live i{background:#2e9d4f}.pill.warn i{background:#d98b1c}
+.hr{display:flex;align-items:center;gap:8px}
+.hgear{position:relative;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:grid;place-items:center}
+.hgear svg{width:22px;height:22px}
+.hgear.need::after{content:"";position:absolute;top:6px;right:6px;width:9px;height:9px;border-radius:50%;background:#d98b1c}
+.opts{display:none;margin:0 0 12px;padding:14px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.opts.on{display:block}
+.tset{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:4px 0 14px}
+.tsec{border:1px solid var(--line);border-left:8px solid var(--tc,#888);border-radius:12px;padding:12px}
+.th{font:400 20px/1.1 Anton,sans-serif;margin-bottom:8px}
+.opts .fl{font-weight:700;font-size:14px;margin-bottom:6px}
+.opts input.name{display:block;width:100%;margin-top:4px;min-height:44px;border-radius:10px;border:1px solid var(--line);padding:0 12px;font:600 16px Barlow,sans-serif;background:var(--bg);color:var(--ink)}
+.opts .pal button[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
+.opts .pal label{color:var(--ink)}
+.opts .pal button{width:38px;height:38px}
+.nick{display:flex;flex-direction:column;gap:6px;font-weight:700}
+.nick input{width:100%;max-width:320px;min-height:44px;font:600 16px Barlow,sans-serif;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px}
+.nick.need input{border:2px solid #d98b1c}
+.opts .sub{margin:8px 0 10px}
+.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:start}
+.team{--fg:#fff;--soft:rgba(255,255,255,.95);--softink:#1d1711;--shade:rgba(0,0,0,.22);color:var(--fg);border-radius:18px;padding:12px 12px 12px;box-shadow:0 2px 0 rgba(0,0,0,.15)}
+.team.lite{--fg:#1d1711;--soft:#1d1711;--softink:#fff;--shade:rgba(0,0,0,.1)}
+.team.win{outline:4px solid #f6c445;outline-offset:-4px}
+.top{display:flex;align-items:center;gap:6px}
+.tname{flex:1;font:700 19px/1.2 Barlow,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;min-height:30px;padding-top:4px}
+.gear{flex:none;width:44px;height:44px;border-radius:12px;border:0;background:var(--shade);color:var(--fg);cursor:pointer;display:grid;place-items:center}
+.gear svg{width:22px;height:22px}
+.gear[aria-expanded=true]{background:var(--soft);color:var(--softink)}
+.set{display:none;margin-top:8px;padding:10px;border-radius:12px;background:var(--shade)}
+.set.on{display:block}
+.fl{display:block;font-size:13px;font-weight:700;margin:0 0 6px}
+.set input.name{display:block;width:100%;margin-top:4px;min-height:44px;border-radius:10px;border:0;padding:0 10px;font:600 16px Barlow,sans-serif;background:#fff;color:#1d1711}
+.pal{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:10px}
+.pal button{width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.85);cursor:pointer;padding:0;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
+.pal button[aria-pressed=true]{outline:3px solid var(--fg);outline-offset:2px}
+.pal label{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700}
+.pal input{width:40px;height:34px;border:0;padding:0;background:none;cursor:pointer}
+.done{width:100%;min-height:44px;border-radius:10px;border:0;background:var(--soft);color:var(--softink);font:700 15px Barlow,sans-serif;cursor:pointer}
+.score{font:400 clamp(84px,22vw,150px)/1 Anton,Impact,sans-serif;text-align:center;margin:8px 0 4px;font-variant-numeric:tabular-nums}
+.wins{text-align:center;font-size:14px;font-weight:600;opacity:.9;margin-bottom:10px}
+.cboard{position:relative;height:30px;border-radius:5px;border:2px solid #9c7140;
+  background:repeating-linear-gradient(90deg,rgba(120,80,30,.10) 0 2px,transparent 2px 23px),linear-gradient(180deg,#ecca93,#d9ad6c);
+  box-shadow:0 3px 0 rgba(0,0,0,.25)}
+.cboard .trail{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(110,70,25,.22);border-radius:3px 0 0 3px;transition:width .35s}
+.cboard .hole{position:absolute;right:7px;top:50%;width:20px;height:20px;margin-top:-10px;border-radius:50%;background:#1a1410;box-shadow:inset 0 3px 4px rgba(0,0,0,.8),0 0 0 2px rgba(120,80,30,.35)}
+.cboard .bag{position:absolute;top:50%;left:4px;width:22px;height:18px;margin-top:-9px;border-radius:6px;background:var(--tc,#c62828);border:2px solid rgba(0,0,0,.45);box-shadow:0 2px 2px rgba(0,0,0,.35);transition:left .35s,transform .35s;z-index:1}
+.cboard .bag::after{content:"";position:absolute;inset:2px;border:1px dashed rgba(255,255,255,.6);border-radius:3px}
+.team.lite .cboard .bag::after{border-color:rgba(0,0,0,.4)}
+.cboard .bag.in{box-shadow:none}
+.togo{display:flex;justify-content:space-between;font-size:13px;font-weight:600;opacity:.85;margin:6px 2px 12px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btns button{min-height:62px;border-radius:12px;border:0;background:var(--soft);color:var(--softink);font:700 15px/1.1 Barlow,sans-serif;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.btns button strong{font:400 26px/1 Anton,sans-serif}
+.btns .minus{grid-column:1/-1;min-height:44px;background:var(--shade);color:var(--fg);flex-direction:row;gap:6px}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #f6c445;outline-offset:2px}
+button:disabled,input:disabled{opacity:.45;cursor:not-allowed}
+.btns button:active{transform:scale(.97)}
+.banner{display:none;margin:12px 0 0;padding:14px 16px;border-radius:14px;background:#f6c445;color:#1d1711;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-weight:700;font-size:18px}
+.banner.on{display:flex}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.act{min-height:46px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 16px Barlow,sans-serif;cursor:pointer}
+.act.danger{border-color:transparent;background:var(--ink);color:var(--bg)}
+.act.gold{background:#1d1711;color:#f6c445;border:0}
+details.log{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:0 16px}
+details.log{margin-top:26px}
+summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:14px 0;min-height:56px}
+summary::-webkit-details-marker{display:none}
+summary h2{font:400 22px/1.1 Anton,sans-serif;margin:0;letter-spacing:.3px}
+summary .sum{grid-column:1;color:var(--mute);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+summary .chev{grid-row:1/3;grid-column:2;width:32px;height:32px;border-radius:50%;background:var(--bg);display:grid;place-items:center;transition:transform .2s}
+details[open] summary .chev{transform:rotate(180deg)}
+.sub{color:var(--mute);font-size:14px;margin:0 0 6px}
+.inner{padding-bottom:14px}
+.entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.entry .what{font-weight:700}.when{color:var(--mute);font-size:13px;white-space:nowrap}
+.entry .sc{font-variant-numeric:tabular-nums}
+.ch{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);font-size:15px}
+.ch .txt{font-weight:600}.ch .meta{color:var(--mute);font-size:13px}
+.ch .rv{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 14px Barlow,sans-serif;cursor:pointer;white-space:nowrap}
+.ch .now{color:var(--mute);font-size:13px;font-weight:600;padding:0 6px}
+#clearLog.armed{background:#c62828;color:#fff;border-color:#c62828}
+.empty{color:var(--mute);padding:10px 0;border-top:1px solid var(--line)}
+.toast{position:fixed;left:50%;bottom:18px;transform:translate(-50%,140%);background:#1d1711;color:#fff;padding:10px 10px 10px 16px;border-radius:14px;display:flex;align-items:center;gap:12px;box-shadow:0 8px 24px rgba(0,0,0,.3);transition:transform .25s;max-width:calc(100vw - 24px);z-index:5}
+.toast.on{transform:translate(-50%,0)}
+.toast button{min-height:40px;padding:0 14px;border-radius:10px;border:0;background:#f6c445;color:#1d1711;font:700 15px Barlow,sans-serif;cursor:pointer}
+.note{color:var(--mute);font-size:13px;margin-top:14px}
+@media(max-width:420px){.team{padding:10px 8px}.btns button{min-height:58px;font-size:13px}.btns button strong{font-size:22px}.tname{font-size:17px}.pal button{width:30px;height:30px}}
+@media(prefers-reduced-motion:reduce){.cboard .bag,.cboard .trail,.toast,summary .chev{transition:none}}
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Cornhole</h1>
+    <div class="hr"><span class="pill" id="sync"><i></i><span>Connecting…</span></span><button class="hgear" id="optBtn" aria-label="Options" aria-expanded="false" aria-controls="opts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></div>
+  </header>
+  <div class="opts" id="opts">
+    <label class="nick" id="nickRow">Scoring as<input id="nick" maxlength="20" placeholder="Your name" autocomplete="nickname"></label>
+    <p class="sub">Your name shows in the change log next to every change you make on this phone.</p>
+    <div class="tset">
+      <div class="tsec" id="tsec0">
+        <div class="th">Team 1</div>
+        <label class="fl">Name<input class="name" id="name0" maxlength="24" autocomplete="off"></label>
+        <div class="fl">Color</div><div class="pal" id="pal0"></div>
+      </div>
+      <div class="tsec" id="tsec1">
+        <div class="th">Team 2</div>
+        <label class="fl">Name<input class="name" id="name1" maxlength="24" autocomplete="off"></label>
+        <div class="fl">Color</div><div class="pal" id="pal1"></div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:0"><button class="act" id="colorNames">Reset names to colors</button><button class="act gold" id="optDone">Done</button></div>
+  </div>
+  <div class="board">
+    <div class="team" id="team0">
+      <div class="top"><div class="tname" id="tname0"></div></div>
+      <div class="score" id="score0" aria-live="polite">0</div>
+      <div class="wins" id="wins0">0 games won</div>
+      <div class="cboard" aria-hidden="true"><i class="trail" id="trail0"></i><u class="hole"></u><b class="bag" id="bar0"></b></div>
+      <div class="togo"><span id="togo0">21 to go</span><span>21</span></div>
+      <div class="btns">
+        <button data-t="0" data-d="1"><strong>+1</strong>On board</button>
+        <button data-t="0" data-d="3"><strong>+3</strong>In hole</button>
+        <button class="minus" data-t="0" data-d="-1">−1 Fix</button>
+      </div>
+    </div>
+    <div class="team" id="team1">
+      <div class="top"><div class="tname" id="tname1"></div></div>
+      <div class="score" id="score1" aria-live="polite">0</div>
+      <div class="wins" id="wins1">0 games won</div>
+      <div class="cboard" aria-hidden="true"><i class="trail" id="trail1"></i><u class="hole"></u><b class="bag" id="bar1"></b></div>
+      <div class="togo"><span id="togo1">21 to go</span><span>21</span></div>
+      <div class="btns">
+        <button data-t="1" data-d="1"><strong>+1</strong>On board</button>
+        <button data-t="1" data-d="3"><strong>+3</strong>In hole</button>
+        <button class="minus" data-t="1" data-d="-1">−1 Fix</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="banner" id="banner"><span id="bannerText"></span><button class="act gold" id="nextGame">Start next game</button></div>
+
+  <div class="row">
+    <button class="act" id="undo">Undo last point</button>
+    <button class="act danger" id="reset">Reset scores</button>
+    <button class="act" id="resetWins">Reset games won</button>
+  </div>
+
+  <details class="log" id="changeBox">
+    <summary><h2>Game log</h2><span class="sum" id="changeSum"></span><span class="chev" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></span></summary>
+    <div class="inner"><p class="sub">Every change, who made it and the score after it. Revert to puts the game back to that point.</p><div id="changes"></div>
+    <div class="row"><button class="act" id="more" style="display:none">Show all</button><button class="act" id="clearLog">Clear log</button></div></div>
+  </details>
+  <p class="note" id="note"></p>
+</div>
+
+<div class="toast" id="toast" role="status"><span id="toastText"></span><button id="toastBtn">Undo</button></div>
+<script>
+{
+// ===== Firebase config (public by design for Firebase web apps) =====
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyD9n7jWPHfDvYptMYgNxa_Yat0MeTdzu-0",
+  authDomain: "cornhole-6ae31.firebaseapp.com",
+  databaseURL: "https://cornhole-6ae31-default-rtdb.firebaseio.com",
+  projectId: "cornhole-6ae31",
+  storageBucket: "cornhole-6ae31.firebasestorage.app",
+  messagingSenderId: "986286675813",
+  appId: "1:986286675813:web:33c727efbcf8613827738c"
+};
+// ===============================================================
+const gid=(new URLSearchParams(location.search).get('game')||'main').replace(/[^a-zA-Z0-9-]/g,'').slice(0,40)||'main';
+const KEY='cornhole-local-'+gid, NICKKEY='cornhole-nick';
+let nick=''; try{nick=localStorage.getItem(NICKKEY)||'';}catch(e){}
+let ref=null;
+const author=()=>nick||'Someone';
+const whoLabel=c=>c.by||'Someone';
+function afterChanges(){}
+// Every change runs as a transaction on the latest saved state, so simultaneous taps from different phones all count.
+function apply(fn){
+  if(ref){
+    ref.transaction(cur=>{const s=normalize(cur); if(fn(s)===false)return; s.updated=Date.now(); return JSON.parse(JSON.stringify(s));},
+      err=>{if(err)setSync('warn','Change not saved · check connection');});
+  }else{
+    const s=normalize(JSON.parse(JSON.stringify(state))); if(fn(s)===false)return;
+    s.updated=Date.now(); state=s; saveLocal(); render();
+  }
+}
+
+const MAXHIST=200, MAXCH=300, TARGET=21;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const HEX=/^#[0-9a-f]{6}$/i, col=(c,d)=>HEX.test(c)?c.toLowerCase():d;
+const SW=[['#c62828','Red'],['#1f4fa3','Blue'],['#2e7d32','Green'],['#ef6c00','Orange'],['#6a1b9a','Purple'],['#00838f','Teal'],['#ad1457','Pink'],['#212121','Black'],['#f6c445','Yellow'],['#f5f5f5','White']];
+const rgb=c=>{const n=parseInt(c.slice(1),16);return[n>>16,n>>8&255,n&255];};
+const lite=c=>{const[r,g,b]=rgb(c);return (0.299*r+0.587*g+0.114*b)>165;};
+function cname(c){const[r,g,b]=rgb(c);let best=SW[0],bd=1e9;for(const s of SW){const[R,G,B]=rgb(s[0]);const d=(r-R)**2+(g-G)**2+(b-B)**2;if(d<bd){bd=d;best=s;}}return best[1];}
+// Display names: a team with no name shows its color's name.
+function dn(teams){const n=teams.map(t=>t.name||cname(t.color));if(!teams[0].name&&!teams[1].name&&n[0]===n[1]){n[0]+=' 1';n[1]+=' 2';}return n;}
+const num=(x,d)=>Number.isFinite(+x)?Math.max(0,Math.round(+x)):d;
+const arr=x=>Array.isArray(x)?x.filter(v=>v!=null):(x&&typeof x==='object'?Object.values(x):[]);
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const fresh=()=>({v:3,teams:[{name:'',color:'#c62828',score:0,wins:0},{name:'',color:'#1f4fa3',score:0,wins:0}],history:[],changes:[],updated:0});
+const cleanTeam=(o,t)=>({name:String(o&&o.name!=null?o.name:t.name).trim().slice(0,24),color:col(o&&o.color,t.color),score:num(o&&o.score,0),wins:num(o&&o.wins,0)});
+function normalize(d){
+  const s=fresh(); if(!d||typeof d!=='object')return s;
+  const tt=arr(d.teams); s.teams=s.teams.map((t,i)=>cleanTeam(tt[i],t));
+  s.history=arr(d.history).map(arr).filter(h=>h.length>=2).slice(-MAXHIST);
+  s.changes=arr(d.changes).filter(c=>c&&typeof c.txt==='string').map(c=>{const tt=arr(c.t);return{id:String(c.id||newId()),at:num(c.at,0),by:String(c.by||'').slice(0,60),txt:c.txt.slice(0,140),t:tt.length===2?tt.map((x,i)=>cleanTeam(x,s.teams[i])):null};}).slice(0,MAXCH);
+  s.updated=num(d.updated,0); return s;
+}
+let state=fresh();
+try{const raw=localStorage.getItem(KEY); if(raw)state=normalize(JSON.parse(raw));}catch(e){}
+let readOnly=false, showAll=false, toastTimer=null, toastAction=null;
+function setSync(cls,text){const p=$('sync');p.className='pill '+cls;p.lastElementChild.textContent=text;}
+const winner=(s=state)=>s.teams.findIndex(t=>t.score>=TARGET);
+function fmtTime(ts){
+  const d=new Date(ts), now=new Date();
+  const t=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+  return d.toDateString()===now.toDateString()?t:d.toLocaleDateString([], {month:'short',day:'numeric'})+', '+t;
+}
+function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
+
+function render(){
+  const w=winner(), names=dn(state.teams);
+  state.teams.forEach((t,i)=>{
+    $('tname'+i).textContent=names[i];
+    const n=$('name'+i); n.placeholder=cname(t.color); if(document.activeElement!==n)n.value=t.name;
+    $('score'+i).textContent=t.score;
+    $('wins'+i).textContent=t.wins+(t.wins===1?' game won':' games won');
+    // Bag slides along the board; at 21 its center sits on the hole (hole center is 17px from the right edge).
+    const p=Math.min(1,t.score/TARGET), bag=$('bar'+i);
+    bag.style.left=`calc(4px + (100% - 32px) * ${p})`; bag.classList.toggle('in',p>=1);
+    bag.style.transform=`rotate(${Math.round(p*540)}deg)`+(p>=1?' scale(.7)':'');
+    $('trail'+i).style.width=p?`calc(15px + (100% - 32px) * ${p})`:'0';
+    $('togo'+i).textContent=t.score>=TARGET?'Winner':(TARGET-t.score)+' to go';
+    const tm=$('team'+i); tm.classList.toggle('win',w===i);
+    tm.style.background=t.color; tm.style.setProperty('--tc',t.color); $('tsec'+i).style.setProperty('--tc',t.color); tm.classList.toggle('lite',lite(t.color));
+    $('pal'+i).querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===t.color));
+    const ci=$('pal'+i).querySelector('input'); if(ci&&document.activeElement!==ci)ci.value=t.color;
+  });
+  $('banner').classList.toggle('on',w>=0);
+  if(w>=0)$('bannerText').textContent=names[w]+' wins '+state.teams[w].score+'–'+state.teams[1-w].score+'!';
+  document.querySelectorAll('.btns button').forEach(b=>b.disabled=readOnly||(w>=0&&+b.dataset.d>0));
+  $('undo').disabled=readOnly||!state.history.length;
+  ['reset','resetWins','nextGame','name0','name1','optBtn'].forEach(id=>$(id).disabled=readOnly);
+  $('resetWins').disabled=readOnly||!state.teams.some(t=>t.wins);
+  $('colorNames').disabled=readOnly||!state.teams.some(t=>t.name);
+  if($('nickRow')){$('nickRow').classList.toggle('need',!nick);$('optBtn').classList.toggle('need',!nick);}
+  renderChanges();
+}
+function renderChanges(){
+  const all=state.changes, list=showAll?all:all.slice(0,25);
+  $('changeSum').textContent=all.length?`${all.length} entries · last: ${all[0].txt}`:'Nothing yet';
+  $('more').style.display=all.length>25?'':'none';
+  $('more').textContent=showAll?'Show recent':'Show all '+all.length;
+  $('clearLog').disabled=readOnly||!all.length;
+  if(!list.length){$('changes').innerHTML='<div class="empty">No changes yet.</div>';return;}
+  $('changes').innerHTML=list.map((c,k)=>{
+    let sc=''; if(c.t){const n=dn(c.t);sc=`${n[0]} ${c.t[0].score}–${c.t[1].score} ${n[1]} · `;}
+    const btn=k===0?'<span class="now">Current</span>':(c.t?`<button class="rv" data-rev="${esc(c.id)}" ${readOnly?'disabled':''}>Revert to</button>`:'');
+    return `<div class="ch"><div><div class="txt">${esc(c.txt)}</div><div class="meta">${esc(sc+whoLabel(c)+' · '+fmtTime(c.at))}</div></div>${btn}</div>`;
+  }).join('');
+  afterChanges(list);
+}
+
+// Wraps an action: the action returns a log line (or false for no change); the line is saved with the score after it.
+function step(fn){return s=>{const txt=fn(s); if(!txt)return false;
+  s.changes.unshift({id:newId(),at:Date.now(),by:author(),txt:String(txt).slice(0,140),t:s.teams.map(t=>({...t}))});
+  s.changes=s.changes.slice(0,MAXCH);};}
+const act=fn=>apply(step(fn));
+const snapTeams=()=>state.teams.map(t=>({...t}));
+function putBack(teams,txt){act(s=>{s.teams=teams.map((t,k)=>cleanTeam(t,s.teams[k])); s.history=[]; return txt;});}
+const zero=s=>{s.teams.forEach(t=>t.score=0);s.history=[];};
+function toast(text,action){
+  $('toastText').textContent=text; toastAction=action; $('toastBtn').style.display=action?'':'none';
+  $('toast').classList.add('on'); clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>$('toast').classList.remove('on'),7000);
+}
+
+function addPoints(i,d){act(s=>{
+  if(d>0&&winner(s)>=0)return false;
+  const t=s.teams[i], b=t.score; t.score=Math.max(0,b+d); const real=t.score-b; if(!real)return false;
+  s.history.push([i,real,Date.now()]); s.history=s.history.slice(-MAXHIST);
+  return `${dn(s.teams)[i]} ${real>0?'+'+real:'−'+(-real)}`;
+});}
+function undo(){act(s=>{
+  const h=s.history.pop(); if(!h)return false;
+  const t=s.teams[h[0]]; if(!t)return false; t.score=Math.max(0,t.score-h[1]);
+  return `Undo: ${dn(s.teams)[h[0]]} ${h[1]>0?'−'+h[1]:'+'+(-h[1])}`;
+});}
+function resetScores(){
+  const prev=snapTeams();
+  act(s=>{if(!s.teams.some(t=>t.score))return false; s.teams.forEach(t=>t.score=0); s.history=[]; return 'Scores reset';});
+  toast('Scores reset',()=>putBack(prev,'Undid scores reset'));
+}
+function resetWins(){
+  const prev=snapTeams();
+  act(s=>{if(!s.teams.some(t=>t.wins))return false; s.teams.forEach(t=>t.wins=0); return 'Games won reset';});
+  toast('Games won reset',()=>putBack(prev,'Undid games won reset'));
+}
+function nextGame(){
+  const prev=snapTeams();
+  act(s=>{
+    const w=winner(s); if(w<0)return false; const n=dn(s.teams), line=`${n[w]} won ${s.teams[w].score}–${s.teams[1-w].score}`;
+    s.teams[w].wins++; s.teams.forEach(t=>t.score=0); s.history=[]; return line+' · new game';
+  });
+  toast('Win saved · new game',()=>putBack(prev,'Undid new game'));
+}
+function revertTo(id){
+  const c=state.changes.find(x=>x.id===id); if(!c||!c.t)return;
+  putBack(c.t,`Reverted to: ${c.txt}`);
+  toast('Reverted',null); window.scrollTo({top:0,behavior:'smooth'});
+}
+let clearTimer=null;
+function clearLog(){
+  const b=$('clearLog');
+  if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Tap again to clear';clearTimeout(clearTimer);clearTimer=setTimeout(()=>{b.classList.remove('armed');b.textContent='Clear log';},4000);return;}
+  clearTimeout(clearTimer); b.classList.remove('armed'); b.textContent='Clear log';
+  const old=state.changes.slice();
+  act(s=>{s.changes=[]; return 'Log cleared';});
+  toast('Log cleared',()=>apply(s=>{s.changes=s.changes.filter(c=>c.txt!=='Log cleared').concat(old).slice(0,MAXCH);}));
+}
+
+function openOpts(on){$('opts').classList.toggle('on',on);$('optBtn').setAttribute('aria-expanded',on);}
+$('optBtn').addEventListener('click',()=>openOpts(!$('opts').classList.contains('on')));
+$('optDone').addEventListener('click',()=>{document.activeElement&&document.activeElement.blur&&document.activeElement.blur();openOpts(false);window.scrollTo({top:0,behavior:'smooth'});});
+document.querySelectorAll('.btns button').forEach(b=>b.addEventListener('click',()=>addPoints(+b.dataset.t,+b.dataset.d)));
+$('undo').addEventListener('click',undo);
+$('more').addEventListener('click',()=>{showAll=!showAll;renderChanges();});
+$('reset').addEventListener('click',resetScores);
+$('resetWins').addEventListener('click',resetWins);
+$('nextGame').addEventListener('click',nextGame);
+$('changes').addEventListener('click',e=>{const b=e.target.closest('[data-rev]');if(b)revertTo(b.dataset.rev);});
+$('clearLog').addEventListener('click',clearLog);
+$('colorNames').addEventListener('click',()=>act(s=>{if(!s.teams.some(t=>t.name))return false; const before=dn(s.teams); s.teams.forEach(t=>t.name=''); const after=dn(s.teams); return `Names reset to colors (${before[0]} → ${after[0]}, ${before[1]} → ${after[1]})`;}));
+$('toastBtn').addEventListener('click',()=>{const a=toastAction;$('toast').classList.remove('on');if(a)a();});
+[0,1].forEach(i=>{
+  const pal=$('pal'+i);
+  $('name'+i).addEventListener('change',e=>{
+    const nw=e.target.value.trim().slice(0,24);
+    act(s=>{const before=dn(s.teams)[i]; if(s.teams[i].name===nw)return false; s.teams[i].name=nw; const after=dn(s.teams)[i]; return before===after?`${after} name cleared`:`Renamed ${before} → ${after}`;});
+  });
+  $('name'+i).addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur();});
+  pal.innerHTML=SW.map(([c,n])=>`<button data-c="${c}" style="background:${c}" aria-label="${n}"></button>`).join('')+`<label>Custom <input type="color" aria-label="Custom color"></label>`;
+  const setColor=c=>act(s=>{const t=s.teams[i]; c=col(c,t.color); if(t.color===c)return false; const before=dn(s.teams)[i]; t.color=c; return `${before} color → ${cname(c)}`;});
+  pal.addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b)setColor(b.dataset.c);});
+  pal.querySelector('input').addEventListener('change',e=>setColor(e.target.value));
+});
+
+$('nick').value=nick;
+$('nick').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur();});
+if(!nick)openOpts(true);
+$('nick').addEventListener('change',e=>{nick=e.target.value.trim().slice(0,20);try{localStorage.setItem(NICKKEY,nick);}catch(x){}render();});
+if(gid!=='main'){document.querySelector('h1').textContent='Cornhole · '+gid;document.title='Cornhole · '+gid;}
+render();
+if(window.firebase&&FIREBASE_CONFIG.apiKey&&FIREBASE_CONFIG.databaseURL){
+  try{
+    firebase.initializeApp(FIREBASE_CONFIG);
+    const db=firebase.database();
+    ref=db.ref('games/'+gid);
+    setSync('','Connecting…');
+    db.ref('.info/connected').on('value',c=>setSync(c.val()?'live':'warn',c.val()?'Live':'Reconnecting…'));
+    ref.on('value',snap=>{state=normalize(snap.val());saveLocal();render();},
+      ()=>{setSync('warn','Can’t read scores · check database rules');});
+    $('note').textContent='Scores and the change log sync live to everyone with this link.';
+  }catch(e){ref=null;setSync('warn','Database setup error');$('note').textContent='Couldn’t connect to Firebase. Check the config pasted into this file.';}
+}else{
+  setSync('','Saved on this device');
+  $('note').textContent=window.firebase?'No database connected yet, so scores are kept on this device only.':'Couldn’t load the live-sync library (your network may block it), so scores are kept on this device only.';
+}
+}
+</script>
+</body>
+</html>
