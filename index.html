@@ -232,13 +232,14 @@ function afterChanges(){}
 function apply(fn){
   if(ref){
     ref.transaction(cur=>{const s=normalize(cur); if(fn(s)===false)return; s.updated=Date.now(); return JSON.parse(JSON.stringify(s));},
-      err=>{if(err)setSync('warn','Change not saved · check connection');});
+      err=>{if(err)fail('Saving',err);});
   }else{
     const s=normalize(JSON.parse(JSON.stringify(state))); if(fn(s)===false)return;
     s.updated=Date.now(); state=s; saveLocal(); render();
   }
 }
 const gameRef=id=>db.ref('games/'+id);
+const clean=o=>JSON.parse(JSON.stringify(o));
 function teamsFor(id){
   if(id===gid)return state.teams;
   const t=summaries[id], f=fresh().teams;
@@ -271,8 +272,14 @@ function selectGame(id){
       ()=>setSync('warn','Can’t read scores · check database rules'));
   }
 }
+// The game list lives at games/main/lobby. It is edited on its own path (always cached by its listener),
+// never by rewriting the whole main game, so a stale copy can't bring a deleted game back.
+function fail(what,e){const c=(e&&(e.code||e.message))||'unknown error'; setSync('warn',what+' failed'); toast(what+' failed: '+c,null); try{console.error(what,e);}catch(x){}}
 function editLobby(fn){
-  gameRef('main').transaction(cur=>{const s=normalize(cur); const l=fn((s.lobby&&s.lobby.length?s.lobby:['main']).slice()); if(!l)return; s.lobby=l; s.updated=Date.now(); return JSON.parse(JSON.stringify(s));});
+  if(!(summaries.main&&summaries.main.length===2))  // main must exist for the database rules
+    gameRef('main').child('teams').transaction(cur=>cur?undefined:clean(fresh().teams),err=>{if(err)fail('Saving games list',err);});
+  db.ref('games/main/lobby').transaction(cur=>{let b=arr(cur).map(String).filter(okId); if(!b.length)b=['main']; const l=fn(b.slice()); return l?[...new Set(l)]:undefined;},
+    err=>{if(err)fail('Saving games list',err);});
 }
 function addGame(){
   const id='g'+Date.now().toString(36);
@@ -284,21 +291,19 @@ function addGame(){
 function deleteGame(id){
   if(lobby.length<=1||!lobby.includes(id))return;
   gameRef(id).once('value').then(snap=>{
-    const data=snap.val(), label=labelFor(id);
-    if(id==='main'){
-      gameRef('main').transaction(cur=>{const s=normalize(cur); const n=fresh(); n.lobby=(s.lobby&&s.lobby.length?s.lobby:['main']).filter(x=>x!=='main'); n.updated=Date.now(); return JSON.parse(JSON.stringify(n));});
-    }else{ editLobby(l=>l.filter(x=>x!==id)); gameRef(id).remove(); }
-    if(gid===id)selectGame(lobby.find(x=>x!==id));
+    if(!lobby.includes(id)||lobby.length<=1)return;
+    const data=snap.val(), label=labelFor(id), next=lobby.find(x=>x!==id);
+    if(gid===id)selectGame(next);
+    editLobby(l=>l.filter(x=>x!==id));
+    if(id==='main')gameRef('main').update({teams:clean(fresh().teams),history:null,changes:null,updated:Date.now()}).catch(e=>fail('Deleting game',e));
+    else gameRef(id).remove().catch(e=>fail('Deleting game',e));
     toast(label+' deleted',()=>undoDelete(id,data));
   });
 }
 function undoDelete(id,data){
-  if(id==='main'){
-    gameRef('main').transaction(cur=>{const s=normalize(cur); const d=normalize(data); d.lobby=[...new Set(['main'].concat(s.lobby||[]))]; d.updated=Date.now(); return JSON.parse(JSON.stringify(d));});
-  }else{
-    if(data)gameRef(id).set(data);
-    editLobby(l=>l.includes(id)?false:l.concat(id));
-  }
+  if(id==='main'){const d=normalize(data); gameRef('main').update({teams:clean(d.teams),history:d.history.length?clean(d.history):null,changes:d.changes.length?clean(d.changes):null,updated:Date.now()}).catch(e=>fail('Restoring game',e));}
+  else if(data)gameRef(id).set(data).catch(e=>fail('Restoring game',e));
+  editLobby(l=>l.includes(id)?false:(id==='main'?['main'].concat(l):l.concat(id)));
   selectGame(id);
 }
 
@@ -341,7 +346,7 @@ function render(){
   const w=winner(), names=dn(state.teams);
   state.teams.forEach((t,i)=>{
     $('tname'+i).textContent=names[i];
-    const n=$('name'+i); n.placeholder=cname(t.color); if(document.activeElement!==n)n.value=t.name;
+    const n=$('name'+i); n.placeholder=dn(state.teams.map((x,k)=>k===i?{...x,name:''}:x))[i]; if(document.activeElement!==n)n.value=t.name;
     $('score'+i).textContent=t.score;
     $('wins'+i).textContent=t.wins+(t.wins===1?' game won':' games won');
     // Bag slides along the board; at 21 its center sits on the hole (hole center is 17px from the right edge).
