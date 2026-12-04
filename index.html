@@ -373,7 +373,7 @@ function setSync(cls,text){const p=$('sync');p.className='pill '+cls;p.lastEleme
 const winner=(s=state)=>s.teams.findIndex(t=>t.score>=TARGET);
 function fmtTime(ts){
   const d=new Date(ts), now=new Date();
-  const t=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+  const t=d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'});
   return d.toDateString()===now.toDateString()?t:d.toLocaleDateString([], {month:'short',day:'numeric'})+', '+t;
 }
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
