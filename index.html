@@ -482,6 +482,14 @@ function clearLog(){
 
 function openOpts(on){$('opts').classList.toggle('on',on);$('optBtn').setAttribute('aria-expanded',on);}
 $('optBtn').addEventListener('click',()=>openOpts(!$('opts').classList.contains('on')));
+// Tapping anywhere outside the options panel closes it. A tap on the scoreboard only closes the panel,
+// so it doesn't also add a point by accident.
+document.addEventListener('click',e=>{
+  if(!$('opts').classList.contains('on')||e.target.closest('#opts,#optBtn,#toast'))return;
+  if(e.target.closest('.board')){e.preventDefault();e.stopPropagation();}
+  document.activeElement&&document.activeElement.blur&&document.activeElement.blur();
+  openOpts(false);
+},true);
 $('optDone').addEventListener('click',()=>{document.activeElement&&document.activeElement.blur&&document.activeElement.blur();openOpts(false);window.scrollTo({top:0,behavior:'smooth'});});
 document.querySelectorAll('.btns button').forEach(b=>b.addEventListener('click',()=>addPoints(+b.dataset.t,+b.dataset.d)));
 $('undo').addEventListener('click',undo);
