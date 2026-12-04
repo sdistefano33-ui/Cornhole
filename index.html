@@ -36,6 +36,10 @@ header.multi .gtabs{display:flex}
 .grow .gl{flex:1;font-weight:700;overflow-wrap:anywhere}
 .grow .gl small{display:block;font-weight:600;color:var(--mute);font-size:13px}
 .grow button{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 14px Barlow,sans-serif;cursor:pointer;white-space:nowrap}
+.trash{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}
+.tsum{display:block;min-height:44px;padding:10px 0;font-weight:700;cursor:pointer;color:var(--mute)}
+.banner.trashbar{background:var(--card);color:var(--ink);border:2px dashed var(--line);font-size:16px;margin:0 0 12px}
+.banner.trashbar .tbb{display:flex;gap:8px}
 .grow button.armed{background:#c62828;color:#fff;border-color:#c62828}
 .hgear .sd{display:none;position:absolute;right:5px;bottom:5px;width:9px;height:9px;border-radius:50%;background:#9a8a72;box-shadow:0 0 0 2px var(--card)}
 .hgear[data-s=live] .sd{background:#2e9d4f}.hgear[data-s=warn] .sd{background:#d98b1c}
@@ -143,7 +147,8 @@ details[open] summary .chev{transform:rotate(180deg)}
     <div class="hr"><span class="pill" id="sync"><i></i><span>Connecting…</span></span><button class="hgear" id="optBtn" aria-label="Options" aria-expanded="false" aria-controls="opts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="sd"></span></button></div>
   </header>
   <div class="opts" id="opts">
-    <div class="gsec" id="gsec"><div class="th">Games</div><div id="glist"></div><button class="act" id="addGame" style="margin-top:8px">+ Add game</button></div>
+    <div class="gsec" id="gsec"><div class="th">Games</div><div id="glist"></div><button class="act" id="addGame" style="margin-top:8px">+ Add game</button>
+      <details class="trash" id="trashBox" style="display:none"><summary class="tsum">Deleted games (<span id="tcount">0</span>)</summary><div id="tlist"></div></details></div>
     <label class="nick" id="nickRow">Scoring as<input id="nick" maxlength="20" placeholder="Your name" autocomplete="nickname"></label>
     <p class="sub">Your name shows in the change log next to every change you make on this phone.</p>
     <div class="tset">
@@ -197,7 +202,7 @@ details[open] summary .chev{transform:rotate(180deg)}
 
   <details class="log" id="changeBox">
     <summary><h2>Game log</h2><span class="sum" id="changeSum"></span><span class="chev" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></span></summary>
-    <div class="inner"><p class="sub">Every change, who made it and the score after it. Revert to puts the game back to that point.</p><div id="changes"></div>
+    <div class="inner"><p class="sub">Every change, who made it and the score after it. Revert to puts the game back to that point. Entries older than 3 days are cleared automatically.</p><div id="changes"></div>
     <div class="row"><button class="act" id="more" style="display:none">Show all</button><button class="act" id="clearLog">Clear log</button></div></div>
   </details>
   <p class="note" id="note"></p>
@@ -224,62 +229,92 @@ if(!okId(gid))gid='main';
 let KEY='cornhole-local-'+gid;
 const NICKKEY='cornhole-nick';
 let nick=''; try{nick=localStorage.getItem(NICKKEY)||'';}catch(e){}
-let db=null, ref=null, lobby=['main'], summaries={}, sumRefs={}, firstLobby=true, armedDel=null, armTimer=null;
+let db=null, ref=null, lobby=['main'], trash=[], summaries={}, sumRefs={}, firstLobby=true, armedDel=null, armTimer=null, viewingTrash=false;
+const pruned=new Set();
 const author=()=>nick||'Someone';
 const whoLabel=c=>c.by||'Someone';
 function afterChanges(){}
 // Every change runs as a transaction on the latest saved state, so simultaneous taps from different phones all count.
 function apply(fn){
+  if(readOnly)return;
   if(ref){
-    ref.transaction(cur=>{const s=normalize(cur); if(fn(s)===false)return; s.updated=Date.now(); return JSON.parse(JSON.stringify(s));},
+    ref.transaction(cur=>{const s=normalize(cur); if(fn(s)===false)return; pruneLog(s); s.updated=Date.now(); return JSON.parse(JSON.stringify(s));},
       err=>{if(err)fail('Saving',err);});
   }else{
     const s=normalize(JSON.parse(JSON.stringify(state))); if(fn(s)===false)return;
-    s.updated=Date.now(); state=s; saveLocal(); render();
+    pruneLog(s); s.updated=Date.now(); state=s; saveLocal(); render();
   }
+}
+// Log entries older than 3 days are dropped. Games, names, colors and scores are kept.
+const KEEP_MS=3*24*60*60*1000;
+function pruneLog(s){const cut=Date.now()-KEEP_MS, n=s.changes.length; s.changes=s.changes.filter(c=>c.at>=cut); return s.changes.length!==n;}
+function pruneOther(id){
+  if(pruned.has(id)||id===gid)return; pruned.add(id);
+  const cr=gameRef(id).child('changes');
+  cr.once('value').then(sn=>{const v=sn.val(); if(!v||typeof v!=='object')return; const cut=Date.now()-KEEP_MS, upd={};
+    Object.keys(v).forEach(k=>{const c=v[k]; if(c&&num(c.at,0)<cut)upd[k]=null;});
+    if(Object.keys(upd).length)cr.update(upd).catch(e=>fail('Clearing old log entries',e));}).catch(()=>{});
 }
 const gameRef=id=>db.ref('games/'+id);
 const clean=o=>JSON.parse(JSON.stringify(o));
+const trashIds=()=>trash.map(t=>t.id);
 function teamsFor(id){
   if(id===gid)return state.teams;
   const t=summaries[id], f=fresh().teams;
   return t&&t.length===2?t.map((x,i)=>cleanTeam(x,f[i])):f;
 }
 const labelFor=id=>dn(teamsFor(id)).join(' vs ');
+const scoreFor=id=>{if(id!==gid&&!summaries[id])return '';const t=teamsFor(id);return `${t[0].score}–${t[1].score}`;};
 function renderGames(){
   const multi=!!db&&lobby.length>1;
   document.querySelector('header').classList.toggle('multi',multi);
   $('gtabs').innerHTML=multi?lobby.map(id=>{const t=teamsFor(id);
     return `<button class="gtab${id===gid?' on':''}" data-g="${esc(id)}" aria-pressed="${id===gid}"><span>${esc(labelFor(id))}</span><i style="background:linear-gradient(90deg,${t[0].color} 50%,${t[1].color} 50%)"></i></button>`;}).join(''):'';
-  if(!db){$('glist').innerHTML='<div class="sub">Multiple games need the live database, which isn’t connected on this device.</div>';$('addGame').disabled=true;return;}
+  const tb=$('trashbar'); tb.classList.toggle('on',viewingTrash);
+  if(!db){$('glist').innerHTML='<div class="sub">Multiple games need the live database, which isn’t connected on this device.</div>';$('addGame').disabled=true;$('trashBox').style.display='none';return;}
   $('addGame').disabled=false;
-  $('glist').innerHTML=lobby.map((id,k)=>{const t=teamsFor(id),sc=id===gid?`${t[0].score}–${t[1].score}`:(summaries[id]?`${t[0].score}–${t[1].score}`:'');
-    return `<div class="grow"><div class="gl">${esc(labelFor(id))}<small>${esc('Game '+(k+1)+(sc?' · '+sc:'')+(id===gid?' · showing now':''))}</small></div>
-      ${id===gid?'':`<button data-open="${esc(id)}">Open</button>`}
+  $('glist').innerHTML=lobby.map((id,k)=>{const sc=scoreFor(id);
+    return `<div class="grow"><div class="gl">${esc(labelFor(id))}<small>${esc('Game '+(k+1)+(sc?' · '+sc:'')+(id===gid&&!viewingTrash?' · showing now':''))}</small></div>
+      ${id===gid&&!viewingTrash?'':`<button data-open="${esc(id)}">Open</button>`}
       <button data-del="${esc(id)}" class="${armedDel===id?'armed':''}" ${lobby.length<=1?'disabled':''}>${armedDel===id?'Tap to delete':'Delete'}</button></div>`;}).join('');
+  $('trashBox').style.display=trash.length?'':'none';
+  $('tcount').textContent=trash.length;
+  $('tlist').innerHTML=trash.slice().sort((a,b)=>b.at-a.at).map(t=>{const sc=scoreFor(t.id);
+    return `<div class="grow"><div class="gl">${esc(labelFor(t.id))}<small>${esc('Deleted '+fmtTime(t.at)+(sc?' · '+sc:'')+(t.id===gid&&viewingTrash?' · viewing':''))}</small></div>
+      ${t.id===gid&&viewingTrash?'':`<button data-view="${esc(t.id)}">View</button>`}
+      <button data-restore="${esc(t.id)}">Restore</button></div>`;}).join('');
 }
-function selectGame(id){
+function selectGame(id,asTrash){
   if(ref)ref.off();
-  gid=id; KEY='cornhole-local-'+gid;
-  try{localStorage.setItem('cornhole-current',gid);}catch(e){}
-  try{history.replaceState(null,'',gid==='main'?location.pathname:location.pathname+'?game='+encodeURIComponent(gid));}catch(e){}
+  gid=id; KEY='cornhole-local-'+gid; viewingTrash=!!asTrash; readOnly=viewingTrash;
+  if(!viewingTrash){try{localStorage.setItem('cornhole-current',gid);}catch(e){}}
+  try{history.replaceState(null,'',gid==='main'||viewingTrash?location.pathname:location.pathname+'?game='+encodeURIComponent(gid));}catch(e){}
   state=fresh(); try{const raw=localStorage.getItem(KEY); if(raw)state=normalize(JSON.parse(raw));}catch(e){}
   $('toast').classList.remove('on'); showAll=false;
   render();
   if(db){
-    ref=gameRef(gid);
-    ref.on('value',snap=>{state=normalize(snap.val());saveLocal();render();},
+    ref=gameRef(gid); let first=true;
+    ref.on('value',snap=>{state=normalize(snap.val());saveLocal();render();
+      if(first){first=false; if(!readOnly&&snap.exists()&&state.changes.some(c=>c.at<Date.now()-KEEP_MS))apply(s=>pruneLog(s)?true:false);}},
       ()=>setSync('warn','Can’t read scores · check database rules'));
   }
 }
-// The game list lives at games/main/lobby. It is edited on its own path (always cached by its listener),
-// never by rewriting the whole main game, so a stale copy can't bring a deleted game back.
 function fail(what,e){const c=(e&&(e.code||e.message))||'unknown error'; setSync('warn',what+' failed'); toast(what+' failed: '+c,null); try{console.error(what,e);}catch(x){}}
-function editLobby(fn){
+// The game list (games/main/lobby) and deleted games (games/main/trash) are each edited on their own path,
+// which their listeners keep cached, never by rewriting the whole main game.
+function ensureMain(){
   if(!(summaries.main&&summaries.main.length===2))  // main must exist for the database rules
     gameRef('main').child('teams').transaction(cur=>cur?undefined:clean(fresh().teams),err=>{if(err)fail('Saving games list',err);});
+}
+function editLobby(fn){
+  ensureMain();
   db.ref('games/main/lobby').transaction(cur=>{let b=arr(cur).map(String).filter(okId); if(!b.length)b=['main']; const l=fn(b.slice()); return l?[...new Set(l)]:undefined;},
     err=>{if(err)fail('Saving games list',err);});
+}
+function editTrash(fn){
+  ensureMain();
+  db.ref('games/main/trash').transaction(cur=>{const b=arr(cur).filter(t=>t&&okId(String(t.id))).map(t=>({id:String(t.id),at:num(t.at,0)})); const l=fn(b); return l?(l.length?l:null):undefined;},
+    err=>{if(err)fail('Saving deleted games',err);});
 }
 function addGame(){
   const id='g'+Date.now().toString(36);
@@ -288,23 +323,24 @@ function addGame(){
   act(()=>'New game created');
   toast('New game added',null);
 }
+// Deleting moves a game to Deleted games; its data stays so it can be viewed or restored.
 function deleteGame(id){
   if(lobby.length<=1||!lobby.includes(id))return;
-  gameRef(id).once('value').then(snap=>{
-    if(!lobby.includes(id)||lobby.length<=1)return;
-    const data=snap.val(), label=labelFor(id), next=lobby.find(x=>x!==id);
-    if(gid===id)selectGame(next);
-    editLobby(l=>l.filter(x=>x!==id));
-    if(id==='main')gameRef('main').update({teams:clean(fresh().teams),history:null,changes:null,updated:Date.now()}).catch(e=>fail('Deleting game',e));
-    else gameRef(id).remove().catch(e=>fail('Deleting game',e));
-    toast(label+' deleted',()=>undoDelete(id,data));
-  });
+  const label=labelFor(id), next=lobby.find(x=>x!==id);
+  if(gid===id)selectGame(next);
+  editLobby(l=>l.filter(x=>x!==id));
+  editTrash(t=>t.filter(x=>x.id!==id).concat({id,at:Date.now()}));
+  toast(label+' moved to Deleted games',()=>restoreGame(id));
 }
-function undoDelete(id,data){
-  if(id==='main'){const d=normalize(data); gameRef('main').update({teams:clean(d.teams),history:d.history.length?clean(d.history):null,changes:d.changes.length?clean(d.changes):null,updated:Date.now()}).catch(e=>fail('Restoring game',e));}
-  else if(data)gameRef(id).set(data).catch(e=>fail('Restoring game',e));
+function restoreGame(id){
+  editTrash(t=>t.some(x=>x.id===id)?t.filter(x=>x.id!==id):false);
   editLobby(l=>l.includes(id)?false:(id==='main'?['main'].concat(l):l.concat(id)));
   selectGame(id);
+}
+function syncSubs(){
+  const all=[...new Set(lobby.concat(trashIds()))];
+  all.forEach(id=>{if(!sumRefs[id]){sumRefs[id]=gameRef(id).child('teams');sumRefs[id].on('value',x=>{summaries[id]=arr(x.val());renderGames();});} pruneOther(id);});
+  Object.keys(sumRefs).forEach(id=>{if(!all.includes(id)){sumRefs[id].off();delete sumRefs[id];delete summaries[id];}});
 }
 
 const MAXHIST=200, MAXCH=300, TARGET=21;
@@ -364,7 +400,7 @@ function render(){
   if(w>=0)$('bannerText').textContent=names[w]+' wins '+state.teams[w].score+'–'+state.teams[1-w].score+'!';
   document.querySelectorAll('.btns button').forEach(b=>b.disabled=readOnly||(w>=0&&+b.dataset.d>0));
   $('undo').disabled=readOnly||!state.history.length;
-  ['reset','resetWins','nextGame','name0','name1','optBtn'].forEach(id=>$(id).disabled=readOnly);
+  ['reset','resetWins','nextGame','name0','name1'].forEach(id=>$(id).disabled=readOnly);
   $('resetWins').disabled=readOnly||!state.teams.some(t=>t.wins);
   $('colorNames').disabled=readOnly||!state.teams.some(t=>t.name);
   if($('nickRow')){$('nickRow').classList.toggle('need',!nick);$('optBtn').classList.toggle('need',!nick);}
@@ -470,11 +506,16 @@ $('toastBtn').addEventListener('click',()=>{const a=toastAction;$('toast').class
   pal.querySelector('input').addEventListener('change',e=>setColor(e.target.value));
 });
 
+{const tb=document.createElement('div');tb.className='banner trashbar';tb.id='trashbar';
+ tb.innerHTML='<span>Viewing a deleted game (read only)</span><span class="tbb"><button class="act" id="tbBack">Back</button><button class="act gold" id="tbRestore">Restore</button></span>';
+ document.querySelector('.board').before(tb);}
+$('tbBack').addEventListener('click',()=>selectGame(lobby[0]));
+$('tbRestore').addEventListener('click',()=>restoreGame(gid));
 $('nick').value=nick;
 $('nick').addEventListener('change',e=>{nick=e.target.value.trim().slice(0,20);try{localStorage.setItem(NICKKEY,nick);}catch(x){}render();});
 $('nick').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.blur();});
 if(!nick)openOpts(true);
-$('gtabs').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(b&&b.dataset.g!==gid)selectGame(b.dataset.g);});
+$('gtabs').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(b&&(b.dataset.g!==gid||viewingTrash))selectGame(b.dataset.g);});
 $('addGame').addEventListener('click',addGame);
 $('glist').addEventListener('click',e=>{
   const o=e.target.closest('[data-open]'); if(o){selectGame(o.dataset.open);return;}
@@ -483,6 +524,10 @@ $('glist').addEventListener('click',e=>{
   if(armedDel!==id){armedDel=id;renderGames();armTimer=setTimeout(()=>{armedDel=null;renderGames();},4000);return;}
   armedDel=null; deleteGame(id);
 });
+$('tlist').addEventListener('click',e=>{
+  const v=e.target.closest('[data-view]'); if(v){selectGame(v.dataset.view,true);openOpts(false);window.scrollTo({top:0,behavior:'smooth'});return;}
+  const r=e.target.closest('[data-restore]'); if(r)restoreGame(r.dataset.restore);
+});
 render();
 if(window.firebase&&FIREBASE_CONFIG.apiKey&&FIREBASE_CONFIG.databaseURL){
   try{
@@ -490,15 +535,20 @@ if(window.firebase&&FIREBASE_CONFIG.apiKey&&FIREBASE_CONFIG.databaseURL){
     db=firebase.database();
     setSync('','Connecting…');
     db.ref('.info/connected').on('value',c=>setSync(c.val()?'live':'warn',c.val()?'Live':'Reconnecting…'));
+    const checkCurrent=()=>{
+      if(lobby.includes(gid)){if(viewingTrash)selectGame(gid);return;}      // restored elsewhere: back to normal
+      if(viewingTrash&&trashIds().includes(gid))return;                      // still looking at a deleted game
+      if(firstLobby&&urlGid===gid&&!trashIds().includes(gid))editLobby(x=>x.includes(gid)?false:x.concat(gid));
+      else selectGame(lobby[0]);
+    };
+    db.ref('games/main/trash').on('value',snap=>{
+      trash=arr(snap.val()).filter(t=>t&&okId(String(t.id))).map(t=>({id:String(t.id),at:num(t.at,0)}));
+      syncSubs(); renderGames();
+    });
     db.ref('games/main/lobby').on('value',snap=>{
       let l=arr(snap.val()).map(String).filter(okId); if(!l.length)l=['main'];
       lobby=[...new Set(l)];
-      lobby.forEach(id=>{if(!sumRefs[id]){sumRefs[id]=gameRef(id).child('teams');sumRefs[id].on('value',x=>{summaries[id]=arr(x.val());renderGames();});}});
-      Object.keys(sumRefs).forEach(id=>{if(!lobby.includes(id)){sumRefs[id].off();delete sumRefs[id];delete summaries[id];}});
-      if(!lobby.includes(gid)){
-        if(firstLobby&&urlGid===gid)editLobby(x=>x.includes(gid)?false:x.concat(gid));
-        else selectGame(lobby[0]);
-      }
+      syncSubs(); checkCurrent();
       firstLobby=false; renderGames();
     });
     selectGame(gid);
